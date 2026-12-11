@@ -1,0 +1,1852 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Roblox 3D — 3D Obby O‘yini</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    #gameCanvasWrap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .ctrl-btn {
+      transition: transform 0.1s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+      box-shadow: 0 4px 0 rgba(15, 23, 42, 0.8), 0 8px 16px rgba(0, 0, 0, 0.35);
+    }
+
+    .ctrl-btn:active,
+    .ctrl-btn.is-pressed {
+      transform: translateY(3px);
+      box-shadow: 0 1px 0 rgba(15, 23, 42, 0.8), 0 4px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+
+    .win-badge {
+      animation: pulseGlow 1.6s ease-in-out infinite;
+    }
+
+    .joystick-base {
+      touch-action: none;
+    }
+
+    .joystick-knob {
+      transition: transform 0.05s linear;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Three.js Canvas Container -->
+  <div id="gameCanvasWrap"></div>
+
+  <!-- Top HUD -->
+  <header class="fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <!-- Brand & Stage -->
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 pointer-events-auto">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 via-red-500 to-amber-500 flex items-center justify-center font-black text-white shadow-md">
+          R3
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold tracking-tight text-sm sm:text-base text-white">Roblox 3D</span>
+            <span id="levelBadgeText" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+              LVL 1/5
+            </span>
+          </div>
+          <p id="statusSubText" class="text-[11px] sm:text-xs text-slate-300">
+            1. Neon Starter Bridges • Finish Portalga yeting!
+          </p>
+        </div>
+      </div>
+
+      <!-- Score, Coins, Checkpoint -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 text-xs sm:text-sm font-bold">
+          <span class="text-amber-400 text-base">🪙</span>
+          <span id="coinCountText" class="text-white tabular-nums">0</span>
+          <span class="text-slate-400 hidden sm:inline">Coins</span>
+        </div>
+
+        <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-2 text-xs sm:text-sm font-bold">
+          <span class="text-sky-400 text-base">⭐</span>
+          <span id="scoreText" class="text-white tabular-nums">0</span>
+          <span class="text-slate-400 hidden sm:inline">Score</span>
+        </div>
+
+        <div class="glass-panel rounded-2xl px-3 py-2 flex items-center gap-1.5 text-xs sm:text-sm font-bold">
+          <span class="text-emerald-400">🏁</span>
+          <span id="checkpointText" class="text-emerald-300 tabular-nums">1/3</span>
+        </div>
+      </div>
+
+      <!-- Action Buttons: Levels, Sound, Respawn, Restart -->
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button
+          id="levelsBtn"
+          type="button"
+          title="Darajalar / Levels"
+          class="glass-panel hover:bg-slate-800/90 text-sky-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-bold flex items-center gap-1.5 cursor-pointer transition"
+        >
+          <span>🗺️</span>
+          <span>Levels</span>
+        </button>
+
+        <button
+          id="soundToggleBtn"
+          type="button"
+          title="Ovoz / Sound"
+          class="glass-panel hover:bg-slate-800/90 text-white rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition"
+        >
+          <span id="soundIcon">🔊</span>
+          <span class="hidden md:inline" id="soundLabel">Sound</span>
+        </button>
+
+        <button
+          id="respawnBtn"
+          type="button"
+          title="Checkpointga qaytish / Respawn"
+          class="glass-panel hover:bg-slate-800/90 text-amber-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold flex items-center gap-1.5 cursor-pointer transition"
+        >
+          <span>↺</span>
+          <span class="hidden sm:inline">Respawn</span>
+        </button>
+
+        <button
+          id="restartBtn"
+          type="button"
+          title="Darajani qayta boshlash / Restart Level"
+          class="bg-rose-600 hover:bg-rose-500 text-white rounded-xl px-3.5 py-2 text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-lg shadow-rose-600/30 cursor-pointer transition"
+        >
+          <span>⟳</span>
+          <span>Restart</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Bottom-Left Desktop Controls Hint -->
+  <div class="fixed bottom-4 left-4 z-20 hidden md:block pointer-events-none">
+    <div class="glass-panel rounded-2xl px-4 py-2.5 text-xs text-slate-200 space-y-1">
+      <div class="font-bold text-white">Boshqaruv / Controls</div>
+      <div><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-amber-300 font-mono">WASD</kbd> / <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-amber-300 font-mono">Arrows</kbd> — Yurish / Move</div>
+      <div><kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-amber-300 font-mono">Space</kbd> — Sakrash / Jump</div>
+      <div><span class="text-sky-300 font-semibold">Mouse Drag</span> / <kbd class="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-amber-300 font-mono">Right-Click</kbd> — Kamera / Orbit</div>
+    </div>
+  </div>
+
+  <!-- On-Screen Touch / Mobile Controls: Joystick + Jump + Camera Turn -->
+  <div id="touchControls" class="fixed bottom-4 left-4 right-4 z-20 flex items-end justify-between pointer-events-none md:hidden">
+    <!-- Virtual Analog Joystick -->
+    <div
+      id="joystickBase"
+      class="joystick-base pointer-events-auto relative w-28 h-28 rounded-full bg-slate-900/80 border-2 border-white/20 flex items-center justify-center shadow-2xl"
+      aria-label="Virtual Joystick"
+    >
+      <div
+        id="joystickKnob"
+        class="joystick-knob w-11 h-11 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 border-2 border-white/60 shadow-lg"
+      ></div>
+    </div>
+
+    <!-- Right Action Cluster: Camera Left/Right + Jump -->
+    <div class="flex flex-col items-end gap-2 pointer-events-auto">
+      <div class="flex items-center gap-1.5">
+        <button
+          type="button"
+          data-cam="left"
+          aria-label="Turn Camera Left"
+          class="ctrl-btn w-11 h-11 rounded-xl bg-slate-900/85 border border-white/20 text-sky-300 font-black text-sm flex items-center justify-center"
+        >
+          ↺
+        </button>
+        <button
+          type="button"
+          data-cam="right"
+          aria-label="Turn Camera Right"
+          class="ctrl-btn w-11 h-11 rounded-xl bg-slate-900/85 border border-white/20 text-sky-300 font-black text-sm flex items-center justify-center"
+        >
+          ↻
+        </button>
+      </div>
+
+      <button
+        type="button"
+        data-ctrl="jump"
+        class="ctrl-btn w-20 h-20 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 border-2 border-white/30 text-white font-black text-xs sm:text-sm flex flex-col items-center justify-center leading-tight"
+      >
+        <span class="text-lg">⬆</span>
+        <span>JUMP</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast Banner for Checkpoints / Respawn / Dash / Hazards -->
+  <div id="toastBanner" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-200">
+    <div id="toastText" class="glass-panel rounded-full px-4 py-1.5 text-xs sm:text-sm font-bold text-amber-300 border border-amber-400/30"></div>
+  </div>
+
+  <!-- Level Selector Modal -->
+  <div id="levelsModal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-2xl w-full p-5 sm:p-6 border border-white/15 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between gap-3 pb-4 border-b border-white/10">
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-white">Darajalar / Obby Levels</h2>
+          <p class="text-xs sm:text-sm text-slate-300">Ochilgan darajani tanlang yoki o‘tilganini qayta o‘ynang • Select an unlocked level</p>
+        </div>
+        <button
+          id="closeLevelsModalBtn"
+          type="button"
+          class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-white font-bold flex items-center justify-center cursor-pointer"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div id="levelsListContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4"></div>
+    </div>
+  </div>
+
+  <!-- Level Completion / Grand Victory Modal -->
+  <div id="winModal" class="fixed inset-0 z-40 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-7 text-center border border-emerald-400/35">
+      <div class="win-badge w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center text-3xl shadow-xl">
+        🏆
+      </div>
+      <div id="winLevelTag" class="inline-block text-xs font-extrabold px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 mb-2">
+        LEVEL 1 COMPLETED
+      </div>
+      <h1 id="winHeadingText" class="text-2xl sm:text-3xl font-black text-white tracking-tight">
+        Daraja Yakunlandi! / Level Clear!
+      </h1>
+      <p id="winSubDesc" class="text-sm text-slate-300 mt-1.5">
+        Keyingi darajaga o‘tishga tayyorsiz! • Ready for the next level!
+      </p>
+
+      <div class="grid grid-cols-3 gap-2.5 my-5">
+        <div class="rounded-2xl bg-slate-900/80 border border-white/10 p-3">
+          <div class="text-[11px] text-slate-400">Score</div>
+          <div id="winScoreVal" class="text-lg font-black text-sky-400 tabular-nums">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-white/10 p-3">
+          <div class="text-[11px] text-slate-400">Coins</div>
+          <div id="winCoinsVal" class="text-lg font-black text-amber-400 tabular-nums">0</div>
+        </div>
+        <div class="rounded-2xl bg-slate-900/80 border border-white/10 p-3">
+          <div class="text-[11px] text-slate-400">Time</div>
+          <div id="winTimeVal" class="text-lg font-black text-emerald-400 tabular-nums">0.0s</div>
+        </div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <button
+          id="replayLevelBtn"
+          type="button"
+          class="flex-1 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm border border-white/15 cursor-pointer transition"
+        >
+          Qayta / Replay
+        </button>
+        <button
+          id="nextLevelBtn"
+          type="button"
+          class="flex-1 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/30 cursor-pointer transition"
+        >
+          Keyingi Daraja / Next Level ➔
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'roblox3d_obby_save_v1';
+
+      // ==========================================
+      // 0. PERSISTENT STORAGE (LOCALSTORAGE)
+      // ==========================================
+      function loadSaveData() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) {
+            return { coins: 0, unlockedLevel: 1, completedLevels: [] };
+          }
+          const parsed = JSON.parse(raw);
+          return {
+            coins: Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : 0,
+            unlockedLevel: Number.isInteger(parsed.unlockedLevel)
+              ? Math.min(5, Math.max(1, parsed.unlockedLevel))
+              : 1,
+            completedLevels: Array.isArray(parsed.completedLevels) ? parsed.completedLevels : [],
+          };
+        } catch (_) {
+          return { coins: 0, unlockedLevel: 1, completedLevels: [] };
+        }
+      }
+
+      function persistSaveData(save) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(save));
+        } catch (_) {
+          // Ignore storage quota errors
+        }
+      }
+
+      const saveData = loadSaveData();
+
+      // ==========================================
+      // 1. WEB AUDIO API SOUND SYNTHESIZER
+      // ==========================================
+      class SoundFX {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        ensureContext() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) {
+              this.ctx = new AudioCtx();
+            }
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        playJump() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(460, now + 0.14);
+
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.16);
+        }
+
+        playDash() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(740, now + 0.18);
+
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.2);
+        }
+
+        playCoin() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const notes = [987.77, 1318.51];
+          notes.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const start = now + idx * 0.065;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.12, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.16);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.17);
+          });
+        }
+
+        playCheckpoint() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const freqs = [523.25, 659.25, 783.99, 1046.5];
+          freqs.forEach((f, i) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            const t = now + i * 0.06;
+            osc.frequency.setValueAtTime(f, t);
+            gain.gain.setValueAtTime(0.1, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(t);
+            osc.stop(t + 0.19);
+          });
+        }
+
+        playHitOrFall() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(240, now);
+          osc.frequency.exponentialRampToValueAtTime(68, now + 0.28);
+
+          gain.gain.setValueAtTime(0.11, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        }
+
+        playWin() {
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const melody = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+          const times = [0, 0.1, 0.2, 0.32, 0.46, 0.58];
+          melody.forEach((freq, idx) => {
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'triangle';
+            const start = now + times[idx];
+            const dur = idx === melody.length - 1 ? 0.35 : 0.12;
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.13, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + dur);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(start);
+            osc.stop(start + dur + 0.02);
+          });
+        }
+      }
+
+      const sfx = new SoundFX();
+
+      // ==========================================
+      // 2. DOM REFERENCES & UI HELPERS
+      // ==========================================
+      const canvasWrap = document.getElementById('gameCanvasWrap');
+      const levelBadgeText = document.getElementById('levelBadgeText');
+      const statusSubText = document.getElementById('statusSubText');
+      const coinCountText = document.getElementById('coinCountText');
+      const scoreText = document.getElementById('scoreText');
+      const checkpointText = document.getElementById('checkpointText');
+      const levelsBtn = document.getElementById('levelsBtn');
+      const soundToggleBtn = document.getElementById('soundToggleBtn');
+      const soundIcon = document.getElementById('soundIcon');
+      const respawnBtn = document.getElementById('respawnBtn');
+      const restartBtn = document.getElementById('restartBtn');
+
+      const levelsModal = document.getElementById('levelsModal');
+      const closeLevelsModalBtn = document.getElementById('closeLevelsModalBtn');
+      const levelsListContainer = document.getElementById('levelsListContainer');
+
+      const winModal = document.getElementById('winModal');
+      const winLevelTag = document.getElementById('winLevelTag');
+      const winHeadingText = document.getElementById('winHeadingText');
+      const winSubDesc = document.getElementById('winSubDesc');
+      const winScoreVal = document.getElementById('winScoreVal');
+      const winCoinsVal = document.getElementById('winCoinsVal');
+      const winTimeVal = document.getElementById('winTimeVal');
+      const replayLevelBtn = document.getElementById('replayLevelBtn');
+      const nextLevelBtn = document.getElementById('nextLevelBtn');
+
+      const toastBanner = document.getElementById('toastBanner');
+      const toastText = document.getElementById('toastText');
+
+      const joystickBase = document.getElementById('joystickBase');
+      const joystickKnob = document.getElementById('joystickKnob');
+
+      let toastTimer = null;
+      function showToast(msg) {
+        toastText.textContent = msg;
+        toastBanner.classList.remove('opacity-0');
+        toastBanner.classList.add('opacity-100');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastBanner.classList.remove('opacity-100');
+          toastBanner.classList.add('opacity-0');
+        }, 1800);
+      }
+
+      // ==========================================
+      // 3. FIVE DISTINCT OBBY LEVEL DEFINITIONS
+      // ==========================================
+      const LEVELS = [
+        {
+          id: 1,
+          name: '1. Neon Starter Bridges',
+          enName: '1. Neon Starter Bridges',
+          skyHex: 0x1e3a8a,
+          fogHex: 0x1e3a8a,
+          checkpoints: [
+            { x: 0, y: 0.6, z: 1.5 },
+            { x: 0, y: 2.6, z: -26 },
+            { x: 0, y: 4.4, z: -54 },
+          ],
+          platforms: [
+            { x: 0, y: 0, z: 0, w: 9, h: 1.2, d: 10, color: 0x3b82f6 },
+            { x: 0, y: 0.8, z: -9, w: 5.2, h: 1, d: 7, color: 0x6366f1 },
+            { x: -2.2, y: 1.7, z: -17.5, w: 4.8, h: 1, d: 5.5, color: 0x8b5cf6 },
+            { x: 0, y: 2.0, z: -26, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 2.6, z: -35.5, w: 4.6, h: 1, d: 8.5, color: 0x0ea5e9 },
+            { x: 2.0, y: 3.4, z: -45, w: 4.8, h: 1, d: 6, color: 0x38bdf8 },
+            { x: 0, y: 3.8, z: -54, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 4.4, z: -64, w: 5.2, h: 1, d: 9, color: 0x2563eb },
+            { x: 0, y: 4.8, z: -75, w: 10, h: 1.4, d: 10, color: 0xf59e0b },
+          ],
+          hazards: [],
+          dashPads: [
+            { x: 0, y: 2.55, z: -32.2, boostSpeed: 17.5, dirX: 0, dirZ: -1 },
+          ],
+          coins: [
+            [0, 2.2, -3],
+            [0, 2.6, -9],
+            [-2.2, 3.5, -17.5],
+            [0, 4.4, -36],
+            [2.0, 5.2, -45],
+            [0, 6.2, -64],
+          ],
+          portal: { x: 0, y: 7.4, z: -76 },
+        },
+        {
+          id: 2,
+          name: '2. Moving & Spinning Hazard Run',
+          enName: '2. Moving & Spinning Hazard Run',
+          skyHex: 0x172554,
+          fogHex: 0x172554,
+          checkpoints: [
+            { x: 0, y: 0.6, z: 1.5 },
+            { x: 0, y: 2.2, z: -31 },
+            { x: 0, y: 3.8, z: -61 },
+          ],
+          platforms: [
+            { x: 0, y: 0, z: 0, w: 9, h: 1.2, d: 9, color: 0x2563eb },
+            { x: 0, y: 0.8, z: -10, w: 5.4, h: 1, d: 6.5, color: 0x0ea5e9, moveAxis: 'x', moveRange: 3.4, moveSpeed: 1.9, phase: 0 },
+            { x: 0, y: 1.4, z: -20.5, w: 9, h: 1.2, d: 9, color: 0x3b82f6 },
+            { x: 0, y: 1.6, z: -31, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 2.2, z: -41, w: 5.4, h: 1, d: 6.5, color: 0x06b6d4, moveAxis: 'x', moveRange: 3.8, moveSpeed: 2.3, phase: 1.2 },
+            { x: 0, y: 2.8, z: -51, w: 9.5, h: 1.2, d: 9.5, color: 0x4f46e5 },
+            { x: 0, y: 3.2, z: -61, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 3.8, z: -72, w: 9.5, h: 1.2, d: 10, color: 0x1d4ed8 },
+            { x: 0, y: 4.2, z: -84, w: 10, h: 1.4, d: 10, color: 0xf59e0b },
+          ],
+          hazards: [
+            { type: 'spinner', x: 0, y: 2.65, z: -20.5, length: 7.4, speed: 2.2 },
+            { type: 'sweeper', x: 0, y: 4.05, z: -51, range: 3.3, speed: 2.6 },
+            { type: 'spinner', x: 0, y: 5.05, z: -72, length: 7.8, speed: -2.5 },
+          ],
+          dashPads: [],
+          coins: [
+            [0, 2.6, -10],
+            [-2.4, 3.2, -20.5],
+            [0, 4.0, -41],
+            [2.4, 4.6, -51],
+            [-2.4, 5.6, -72],
+            [2.4, 5.6, -72],
+          ],
+          portal: { x: 0, y: 6.8, z: -85 },
+        },
+        {
+          id: 3,
+          name: '3. Precision Stepping Stones & Dash Pads',
+          enName: '3. Precision Stepping Stones & Dash Pads',
+          skyHex: 0x0f172a,
+          fogHex: 0x0f172a,
+          checkpoints: [
+            { x: 0, y: 0.6, z: 1.5 },
+            { x: 0, y: 3.0, z: -31 },
+            { x: 0, y: 5.4, z: -63 },
+          ],
+          platforms: [
+            { x: 0, y: 0, z: 0, w: 8.5, h: 1.2, d: 8.5, color: 0x06b6d4 },
+            { x: -2.6, y: 0.9, z: -8, w: 4.2, h: 1, d: 4.2, color: 0x14b8a6 },
+            { x: 2.6, y: 1.7, z: -15.5, w: 4.2, h: 1, d: 4.2, color: 0x10b981 },
+            { x: -2.2, y: 2.4, z: -23, w: 4.2, h: 1, d: 4.2, color: 0x0ea5e9 },
+            { x: 0, y: 2.4, z: -31, w: 8, h: 1.2, d: 7, color: 0x22c55e },
+            { x: 0, y: 3.0, z: -42, w: 5.2, h: 1, d: 11, color: 0x3b82f6 },
+            { x: 0, y: 3.8, z: -54, w: 4.6, h: 1, d: 4.6, color: 0x8b5cf6 },
+            { x: 0, y: 4.8, z: -63, w: 8, h: 1.2, d: 7, color: 0x22c55e },
+            { x: 2.5, y: 5.5, z: -72, w: 4.4, h: 1, d: 4.4, color: 0x06b6d4 },
+            { x: -2.5, y: 6.2, z: -79.5, w: 4.4, h: 1, d: 4.4, color: 0x14b8a6 },
+            { x: 0, y: 6.6, z: -89, w: 10, h: 1.4, d: 10, color: 0xf59e0b },
+          ],
+          hazards: [
+            { type: 'sweeper', x: 0, y: 4.25, z: -42, range: 2.1, speed: 2.8 },
+          ],
+          dashPads: [
+            { x: 0, y: 3.55, z: -37.5, boostSpeed: 18.5, dirX: 0, dirZ: -1 },
+            { x: 0, y: 4.35, z: -52.5, boostSpeed: 17.0, dirX: 0, dirZ: -1 },
+          ],
+          coins: [
+            [-2.6, 2.7, -8],
+            [2.6, 3.5, -15.5],
+            [-2.2, 4.2, -23],
+            [0, 5.2, -45],
+            [2.5, 7.3, -72],
+            [-2.5, 8.0, -79.5],
+          ],
+          portal: { x: 0, y: 9.2, z: -90 },
+        },
+        {
+          id: 4,
+          name: '4. Sky Tower & Pendulum Gauntlet',
+          enName: '4. Sky Tower & Pendulum Gauntlet',
+          skyHex: 0x1e1b4b,
+          fogHex: 0x1e1b4b,
+          checkpoints: [
+            { x: 0, y: 0.6, z: 1.5 },
+            { x: 0, y: 5.6, z: -28 },
+            { x: 0, y: 10.6, z: -58 },
+          ],
+          platforms: [
+            { x: 0, y: 0, z: 0, w: 9, h: 1.2, d: 9, color: 0x6366f1 },
+            { x: 0, y: 1.8, z: -9.5, w: 5.5, h: 1, d: 5.5, color: 0x8b5cf6 },
+            { x: 2.6, y: 3.7, z: -18.5, w: 5.0, h: 1, d: 5.0, color: 0xa855f7 },
+            { x: 0, y: 5.0, z: -28, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 6.8, z: -38.5, w: 5.6, h: 1, d: 8.5, color: 0xec4899, moveAxis: 'x', moveRange: 3.2, moveSpeed: 2.2, phase: 0.5 },
+            { x: -2.4, y: 8.7, z: -48.5, w: 5.2, h: 1, d: 5.2, color: 0xf43f5e },
+            { x: 0, y: 10.0, z: -58, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 11.6, z: -69, w: 9.5, h: 1.2, d: 10, color: 0x7c3aed },
+            { x: 0, y: 12.2, z: -81, w: 10, h: 1.4, d: 10, color: 0xf59e0b },
+          ],
+          hazards: [
+            { type: 'spinner', x: 0, y: 12.85, z: -69, length: 7.6, speed: 2.9 },
+            { type: 'sweeper', x: 0, y: 12.85, z: -66.2, range: 3.2, speed: -2.7 },
+          ],
+          dashPads: [
+            { x: 0, y: 2.35, z: -7.5, boostSpeed: 16.5, dirX: 0, dirZ: -1 },
+          ],
+          coins: [
+            [0, 3.6, -9.5],
+            [2.6, 5.5, -18.5],
+            [0, 8.6, -38.5],
+            [-2.4, 10.5, -48.5],
+            [-2.5, 13.4, -69],
+            [2.5, 13.4, -69],
+          ],
+          portal: { x: 0, y: 14.8, z: -82 },
+        },
+        {
+          id: 5,
+          name: '5. Grand Summit Obby Finale',
+          enName: '5. Grand Summit Obby Finale',
+          skyHex: 0x311042,
+          fogHex: 0x311042,
+          checkpoints: [
+            { x: 0, y: 0.6, z: 1.5 },
+            { x: 0, y: 4.2, z: -32 },
+            { x: 0, y: 8.2, z: -66 },
+          ],
+          platforms: [
+            { x: 0, y: 0, z: 0, w: 9, h: 1.2, d: 9, color: 0xf43f5e },
+            { x: 0, y: 1.4, z: -10.5, w: 5.4, h: 1, d: 6.5, color: 0xe11d48, moveAxis: 'x', moveRange: 3.6, moveSpeed: 2.4, phase: 0 },
+            { x: 0, y: 2.6, z: -21.5, w: 9, h: 1.2, d: 8.5, color: 0x9333ea },
+            { x: 0, y: 3.6, z: -32, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 2.6, y: 4.8, z: -40.5, w: 4.5, h: 1, d: 4.5, color: 0x0ea5e9 },
+            { x: -2.6, y: 6.0, z: -48, w: 4.5, h: 1, d: 4.5, color: 0x06b6d4 },
+            { x: 0, y: 7.0, z: -56.5, w: 5.2, h: 1, d: 7.5, color: 0xec4899, moveAxis: 'x', moveRange: 3.5, moveSpeed: 2.7, phase: 1.8 },
+            { x: 0, y: 7.6, z: -66, w: 8, h: 1.2, d: 7, color: 0x10b981 },
+            { x: 0, y: 8.8, z: -77.5, w: 10, h: 1.2, d: 11, color: 0x6366f1 },
+            { x: 0, y: 9.6, z: -90.5, w: 11, h: 1.6, d: 11, color: 0xfacc15 },
+          ],
+          hazards: [
+            { type: 'spinner', x: 0, y: 3.85, z: -21.5, length: 7.6, speed: 3.0 },
+            { type: 'sweeper', x: 0, y: 10.05, z: -75, range: 3.6, speed: 3.1 },
+            { type: 'spinner', x: 0, y: 10.05, z: -80, length: 8.0, speed: -3.2 },
+          ],
+          dashPads: [
+            { x: 0, y: 8.15, z: -72.5, boostSpeed: 18.0, dirX: 0, dirZ: -1 },
+          ],
+          coins: [
+            [0, 3.2, -10.5],
+            [0, 4.4, -21.5],
+            [2.6, 6.6, -40.5],
+            [-2.6, 7.8, -48],
+            [0, 8.8, -56.5],
+            [-2.8, 10.6, -77.5],
+            [2.8, 10.6, -77.5],
+            [0, 11.4, -88],
+          ],
+          portal: { x: 0, y: 12.8, z: -91.5 },
+        },
+      ];
+
+      // ==========================================
+      // 4. THREE.JS SCENE, LIGHTING & SKY
+      // ==========================================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(LEVELS[0].skyHex);
+      scene.fog = new THREE.FogExp2(LEVELS[0].fogHex, 0.0072);
+
+      const camera = new THREE.PerspectiveCamera(
+        60,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        350
+      );
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      canvasWrap.appendChild(renderer.domElement);
+
+      const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.95);
+      hemiLight.position.set(0, 60, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+      dirLight.position.set(24, 42, 20);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 5;
+      dirLight.shadow.camera.far = 170;
+      const d = 48;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      // Decorative floating 3D sky blocks
+      const skyDecorGroup = new THREE.Group();
+      const decorGeo = new THREE.BoxGeometry(2.4, 2.4, 2.4);
+      const decorColors = [0x38bdf8, 0xf472b6, 0xfacc15, 0x4ade80, 0xa78bfa];
+      for (let i = 0; i < 24; i++) {
+        const mat = new THREE.MeshStandardMaterial({
+          color: decorColors[i % decorColors.length],
+          roughness: 0.4,
+          metalness: 0.1,
+          transparent: true,
+          opacity: 0.55,
+        });
+        const mesh = new THREE.Mesh(decorGeo, mat);
+        const angle = (i / 24) * Math.PI * 2;
+        const radius = 26 + (i % 4) * 9;
+        mesh.position.set(
+          Math.cos(angle) * radius,
+          -4 + (i % 6) * 5,
+          -18 - i * 4.2
+        );
+        mesh.rotation.set(i * 0.4, i * 0.7, 0);
+        skyDecorGroup.add(mesh);
+      }
+      scene.add(skyDecorGroup);
+
+      // ==========================================
+      // 5. BLOCKY ROBLOX-STYLE 3D CHARACTER
+      // ==========================================
+      function createRobloxCharacter() {
+        const root = new THREE.Group();
+        const pivot = new THREE.Group();
+        root.add(pivot);
+
+        const skinMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.5 });
+        const shirtMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+        const pantsMat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.55 });
+        const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const smileMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+
+        const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.5), shirtMat);
+        torso.position.set(0, 1.35, 0);
+        torso.castShadow = true;
+        pivot.add(torso);
+
+        const headGroup = new THREE.Group();
+        headGroup.position.set(0, 2.35, 0);
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), skinMat);
+        head.castShadow = true;
+        headGroup.add(head);
+
+        const hair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.26, 0.9), hairMat);
+        hair.position.set(0, 0.36, -0.02);
+        hair.castShadow = true;
+        headGroup.add(hair);
+
+        const leftEye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.04), eyeMat);
+        leftEye.position.set(-0.18, 0.05, -0.43);
+        const rightEye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.04), eyeMat);
+        rightEye.position.set(0.18, 0.05, -0.43);
+        const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.04), smileMat);
+        mouth.position.set(0, -0.18, -0.43);
+        headGroup.add(leftEye, rightEye, mouth);
+
+        pivot.add(headGroup);
+
+        const armGeo = new THREE.BoxGeometry(0.38, 1.05, 0.42);
+        const leftArmPivot = new THREE.Group();
+        leftArmPivot.position.set(-0.66, 1.82, 0);
+        const leftArmMesh = new THREE.Mesh(armGeo, skinMat);
+        leftArmMesh.position.set(0, -0.42, 0);
+        leftArmMesh.castShadow = true;
+        leftArmPivot.add(leftArmMesh);
+
+        const rightArmPivot = new THREE.Group();
+        rightArmPivot.position.set(0.66, 1.82, 0);
+        const rightArmMesh = new THREE.Mesh(armGeo, skinMat);
+        rightArmMesh.position.set(0, -0.42, 0);
+        rightArmMesh.castShadow = true;
+        rightArmPivot.add(rightArmMesh);
+
+        pivot.add(leftArmPivot, rightArmPivot);
+
+        const legGeo = new THREE.BoxGeometry(0.41, 0.85, 0.46);
+        const leftLegPivot = new THREE.Group();
+        leftLegPivot.position.set(-0.23, 0.82, 0);
+        const leftLegMesh = new THREE.Mesh(legGeo, pantsMat);
+        leftLegMesh.position.set(0, -0.42, 0);
+        leftLegMesh.castShadow = true;
+        leftLegPivot.add(leftLegMesh);
+
+        const rightLegPivot = new THREE.Group();
+        rightLegPivot.position.set(0.23, 0.82, 0);
+        const rightLegMesh = new THREE.Mesh(legGeo, pantsMat);
+        rightLegMesh.position.set(0, -0.42, 0);
+        rightLegMesh.castShadow = true;
+        rightLegPivot.add(rightLegMesh);
+
+        pivot.add(leftLegPivot, rightLegPivot);
+
+        return {
+          root,
+          pivot,
+          leftArmPivot,
+          rightArmPivot,
+          leftLegPivot,
+          rightLegPivot,
+          animPhase: 0,
+        };
+      }
+
+      const player = createRobloxCharacter();
+      scene.add(player.root);
+
+      // ==========================================
+      // 6. DYNAMIC LEVEL BUILDER & ENTITY LISTS
+      // ==========================================
+      let platforms = [];
+      let movingHazards = [];
+      let dashPads = [];
+      let coins = [];
+      let checkpoints = [];
+
+      const obbyGroup = new THREE.Group();
+      scene.add(obbyGroup);
+
+      const portalGroup = new THREE.Group();
+      const outerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.1, 0.24, 16, 36),
+        new THREE.MeshStandardMaterial({
+          color: 0x34d399,
+          emissive: 0x10b981,
+          emissiveIntensity: 0.7,
+          roughness: 0.2,
+        })
+      );
+      const innerCore = new THREE.Mesh(
+        new THREE.TorusGeometry(1.35, 0.14, 14, 32),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.7,
+        })
+      );
+      const portalBeacon = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.7, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xeab308,
+          emissiveIntensity: 0.8,
+        })
+      );
+      portalGroup.add(outerRing, innerCore, portalBeacon);
+      obbyGroup.add(portalGroup);
+
+      function clearLevelEntities() {
+        for (let i = obbyGroup.children.length - 1; i >= 0; i--) {
+          const child = obbyGroup.children[i];
+          if (child !== portalGroup) {
+            obbyGroup.remove(child);
+          }
+        }
+        platforms = [];
+        movingHazards = [];
+        dashPads = [];
+        coins = [];
+        checkpoints = [];
+      }
+
+      function addPlatform(cfg) {
+        const { x, y, z, w, h, d, color, moveAxis, moveRange, moveSpeed, phase } = cfg;
+        const geo = new THREE.BoxGeometry(w, h, d);
+        const mat = new THREE.MeshStandardMaterial({
+          color,
+          roughness: 0.45,
+          metalness: 0.08,
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(x, y, z);
+        mesh.receiveShadow = true;
+        mesh.castShadow = true;
+        obbyGroup.add(mesh);
+
+        platforms.push({
+          mesh,
+          w,
+          h,
+          d,
+          minX: x - w / 2,
+          maxX: x + w / 2,
+          minY: y - h / 2,
+          maxY: y + h / 2,
+          minZ: z - d / 2,
+          maxZ: z + d / 2,
+          moveAxis: moveAxis || null,
+          moveRange: moveRange || 0,
+          moveSpeed: moveSpeed || 0,
+          basePos: new THREE.Vector3(x, y, z),
+          phase: phase || 0,
+          deltaX: 0,
+        });
+      }
+
+      function addHazard(cfg) {
+        if (cfg.type === 'spinner') {
+          const group = new THREE.Group();
+          group.position.set(cfg.x, cfg.y, cfg.z);
+
+          const barMat = new THREE.MeshStandardMaterial({
+            color: 0xef4444,
+            emissive: 0x7f1d1d,
+            roughness: 0.3,
+            metalness: 0.3,
+          });
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(cfg.length, 0.55, 0.55), barMat);
+          bar.castShadow = true;
+          group.add(bar);
+
+          const hub = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.65, 0.65, 1.1, 16),
+            new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 })
+          );
+          hub.castShadow = true;
+          group.add(hub);
+
+          obbyGroup.add(group);
+          movingHazards.push({
+            mesh: group,
+            type: 'spinner',
+            speed: cfg.speed,
+            length: cfg.length,
+            x: cfg.x,
+            y: cfg.y,
+            z: cfg.z,
+          });
+        } else if (cfg.type === 'sweeper') {
+          const mat = new THREE.MeshStandardMaterial({
+            color: 0xf97316,
+            emissive: 0x7c2d12,
+            roughness: 0.35,
+          });
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.3, 1.1), mat);
+          mesh.position.set(cfg.x, cfg.y, cfg.z);
+          mesh.castShadow = true;
+          obbyGroup.add(mesh);
+
+          movingHazards.push({
+            mesh,
+            type: 'sweeper',
+            range: cfg.range,
+            speed: cfg.speed,
+            basePos: new THREE.Vector3(cfg.x, cfg.y, cfg.z),
+            halfExtents: new THREE.Vector3(0.55, 0.65, 0.55),
+          });
+        }
+      }
+
+      function addDashPad(cfg) {
+        const padMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.75,
+          roughness: 0.2,
+        });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.22, 2.4), padMat);
+        mesh.position.set(cfg.x, cfg.y, cfg.z);
+        mesh.receiveShadow = true;
+        obbyGroup.add(mesh);
+
+        dashPads.push({
+          mesh,
+          x: cfg.x,
+          y: cfg.y,
+          z: cfg.z,
+          boostSpeed: cfg.boostSpeed || 17.5,
+          dirX: cfg.dirX || 0,
+          dirZ: cfg.dirZ !== undefined ? cfg.dirZ : -1,
+        });
+      }
+
+      function addCoin(x, y, z) {
+        const coinGroup = new THREE.Group();
+        coinGroup.position.set(x, y, z);
+
+        const coinMat = new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xca8a04,
+          emissiveIntensity: 0.35,
+          metalness: 0.65,
+          roughness: 0.2,
+        });
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.18, 20), coinMat);
+        disc.rotation.z = Math.PI / 2;
+        disc.castShadow = true;
+        coinGroup.add(disc);
+
+        obbyGroup.add(coinGroup);
+        coins.push({
+          mesh: coinGroup,
+          collected: false,
+          baseY: y,
+          phase: x * 0.4 + z * 0.2,
+        });
+      }
+
+      function addCheckpoint(x, y, z, index) {
+        const padMat = new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          roughness: 0.4,
+        });
+        const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 0.25, 24), padMat);
+        pad.position.set(x, y + 0.12, z);
+        pad.receiveShadow = true;
+        obbyGroup.add(pad);
+
+        const beaconMat = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.5,
+        });
+        const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), beaconMat);
+        beacon.position.set(x, y + 1.5, z);
+        obbyGroup.add(beacon);
+
+        checkpoints.push({
+          pos: new THREE.Vector3(x, y + 0.5, z),
+          pad,
+          beacon,
+          reached: index === 0,
+          index,
+        });
+
+        if (index === 0) {
+          pad.material.color.setHex(0x10b981);
+          beacon.material.color.setHex(0x34d399);
+          beacon.material.emissive.setHex(0x059669);
+        }
+      }
+
+      // ==========================================
+      // 7. GAME STATE, LEVEL PROGRESSION & INPUTS
+      // ==========================================
+      const state = {
+        currentLevelId: Math.min(5, Math.max(1, saveData.unlockedLevel)),
+        coins: saveData.coins,
+        score: 0,
+        activeCheckpointIndex: 0,
+        elapsed: 0,
+        won: false,
+        respawnCooldown: 0,
+        dashTimer: 0,
+        dashVelX: 0,
+        dashVelZ: 0,
+        velocity: new THREE.Vector3(0, 0, 0),
+        onGround: false,
+        yaw: 0,
+        pitch: 0.34,
+        camDist: 10.5,
+        isDragging: false,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        keys: {
+          forward: false,
+          backward: false,
+          left: false,
+          right: false,
+          jump: false,
+        },
+        joystickVec: { x: 0, y: 0 },
+        camTurn: { left: false, right: false },
+      };
+
+      function getCurrentLevel() {
+        return LEVELS.find((lvl) => lvl.id === state.currentLevelId) || LEVELS[0];
+      }
+
+      function updateHUD() {
+        const lvl = getCurrentLevel();
+        levelBadgeText.textContent = `LVL ${lvl.id}/${LEVELS.length}`;
+        statusSubText.textContent = `${lvl.name} • Finish Portalga yeting!`;
+        coinCountText.textContent = String(state.coins);
+        scoreText.textContent = String(state.score);
+        checkpointText.textContent = `${state.activeCheckpointIndex + 1}/${checkpoints.length}`;
+      }
+
+      function teleportToCheckpoint(playSound = true) {
+        const cp = checkpoints[state.activeCheckpointIndex] || checkpoints[0];
+        player.root.position.copy(cp.pos);
+        state.velocity.set(0, 0, 0);
+        state.dashTimer = 0;
+        state.onGround = false;
+        state.respawnCooldown = 0.65;
+        if (playSound) {
+          sfx.playHitOrFall();
+          showToast('Checkpointga qaytdi! / Respawned!');
+        }
+      }
+
+      function loadLevel(levelId, options = {}) {
+        const lvl = LEVELS.find((l) => l.id === levelId) || LEVELS[0];
+        state.currentLevelId = lvl.id;
+        state.activeCheckpointIndex = 0;
+        state.elapsed = 0;
+        state.won = false;
+        state.dashTimer = 0;
+        state.yaw = 0;
+        state.pitch = 0.34;
+        if (options.resetScore) {
+          state.score = 0;
+        }
+
+        scene.background = new THREE.Color(lvl.skyHex);
+        scene.fog = new THREE.FogExp2(lvl.fogHex, 0.0072);
+
+        clearLevelEntities();
+
+        lvl.platforms.forEach(addPlatform);
+        lvl.hazards.forEach(addHazard);
+        lvl.dashPads.forEach(addDashPad);
+        lvl.coins.forEach((c) => addCoin(c[0], c[1], c[2]));
+        lvl.checkpoints.forEach((cp, idx) => addCheckpoint(cp.x, cp.y, cp.z, idx));
+
+        portalGroup.position.set(lvl.portal.x, lvl.portal.y, lvl.portal.z);
+
+        winModal.classList.add('hidden');
+        winModal.classList.remove('flex');
+
+        teleportToCheckpoint(false);
+        updateHUD();
+
+        if (!options.silent) {
+          showToast(`${lvl.name} • Start!`);
+        }
+      }
+
+      function renderLevelsModal() {
+        levelsListContainer.innerHTML = '';
+        LEVELS.forEach((lvl) => {
+          const unlocked = lvl.id <= saveData.unlockedLevel;
+          const completed = saveData.completedLevels.includes(lvl.id);
+          const isCurrent = lvl.id === state.currentLevelId;
+
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.disabled = !unlocked;
+          card.className =
+            'text-left rounded-2xl p-4 border transition flex flex-col justify-between gap-2 ' +
+            (unlocked
+              ? isCurrent
+                ? 'bg-sky-500/15 border-sky-400/50 hover:bg-sky-500/25 cursor-pointer'
+                : 'bg-slate-900/80 border-white/15 hover:border-emerald-400/50 hover:bg-slate-800/90 cursor-pointer'
+              : 'bg-slate-950/60 border-white/5 opacity-55 cursor-not-allowed');
+
+          const statusBadge = !unlocked
+            ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">🔒 Locked</span>'
+            : completed
+            ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">✓ Completed</span>'
+            : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/30">▶ Unlocked</span>';
+
+          card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-amber-400">LEVEL ${lvl.id} / ${LEVELS.length}</span>
+              ${statusBadge}
+            </div>
+            <div class="font-bold text-sm text-white">${lvl.name}</div>
+            <div class="text-[11px] text-slate-400">
+              ${lvl.checkpoints.length} Checkpoints • ${lvl.coins.length} Coins
+            </div>
+          `;
+
+          if (unlocked) {
+            card.addEventListener('click', () => {
+              levelsModal.classList.add('hidden');
+              levelsModal.classList.remove('flex');
+              loadLevel(lvl.id, { resetScore: false });
+            });
+          }
+
+          levelsListContainer.appendChild(card);
+        });
+      }
+
+      // Keyboard controls
+      window.addEventListener('keydown', (e) => {
+        sfx.ensureContext();
+        switch (e.code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            state.keys.forward = true;
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            state.keys.backward = true;
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            state.keys.left = true;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            state.keys.right = true;
+            break;
+          case 'Space':
+            e.preventDefault();
+            state.keys.jump = true;
+            break;
+          case 'KeyR':
+            teleportToCheckpoint(true);
+            break;
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        switch (e.code) {
+          case 'KeyW':
+          case 'ArrowUp':
+            state.keys.forward = false;
+            break;
+          case 'KeyS':
+          case 'ArrowDown':
+            state.keys.backward = false;
+            break;
+          case 'KeyA':
+          case 'ArrowLeft':
+            state.keys.left = false;
+            break;
+          case 'KeyD':
+          case 'ArrowRight':
+            state.keys.right = false;
+            break;
+          case 'Space':
+            state.keys.jump = false;
+            break;
+        }
+      });
+
+      // Mobile Jump & Camera Turn buttons
+      document.querySelectorAll('[data-ctrl]').forEach((btn) => {
+        const ctrl = btn.getAttribute('data-ctrl');
+        const setCtrl = (pressed) => {
+          sfx.ensureContext();
+          state.keys[ctrl] = pressed;
+          btn.classList.toggle('is-pressed', pressed);
+        };
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          btn.setPointerCapture(e.pointerId);
+          setCtrl(true);
+        });
+        btn.addEventListener('pointerup', () => setCtrl(false));
+        btn.addEventListener('pointercancel', () => setCtrl(false));
+      });
+
+      document.querySelectorAll('[data-cam]').forEach((btn) => {
+        const dir = btn.getAttribute('data-cam');
+        const setCam = (pressed) => {
+          sfx.ensureContext();
+          state.camTurn[dir] = pressed;
+          btn.classList.toggle('is-pressed', pressed);
+        };
+        btn.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          btn.setPointerCapture(e.pointerId);
+          setCam(true);
+        });
+        btn.addEventListener('pointerup', () => setCam(false));
+        btn.addEventListener('pointercancel', () => setCam(false));
+      });
+
+      // Mobile Virtual Analog Joystick
+      let activeJoystickPointerId = null;
+      const maxJoystickRadius = 36;
+
+      function resetJoystick() {
+        activeJoystickPointerId = null;
+        state.joystickVec.x = 0;
+        state.joystickVec.y = 0;
+        joystickKnob.style.transform = 'translate(0px, 0px)';
+      }
+
+      joystickBase.addEventListener('pointerdown', (e) => {
+        sfx.ensureContext();
+        e.preventDefault();
+        activeJoystickPointerId = e.pointerId;
+        joystickBase.setPointerCapture(e.pointerId);
+        const rect = joystickBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(dist, maxJoystickRadius);
+        const angle = Math.atan2(dy, dx);
+        const kx = Math.cos(angle) * clamped;
+        const ky = Math.sin(angle) * clamped;
+        joystickKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+        state.joystickVec.x = kx / maxJoystickRadius;
+        state.joystickVec.y = ky / maxJoystickRadius;
+      });
+
+      joystickBase.addEventListener('pointermove', (e) => {
+        if (e.pointerId !== activeJoystickPointerId) return;
+        const rect = joystickBase.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = e.clientX - cx;
+        const dy = e.clientY - cy;
+        const dist = Math.hypot(dx, dy);
+        const clamped = Math.min(dist, maxJoystickRadius);
+        const angle = Math.atan2(dy, dx);
+        const kx = Math.cos(angle) * clamped;
+        const ky = Math.sin(angle) * clamped;
+        joystickKnob.style.transform = `translate(${kx}px, ${ky}px)`;
+        state.joystickVec.x = kx / maxJoystickRadius;
+        state.joystickVec.y = ky / maxJoystickRadius;
+      });
+
+      joystickBase.addEventListener('pointerup', (e) => {
+        if (e.pointerId === activeJoystickPointerId) resetJoystick();
+      });
+      joystickBase.addEventListener('pointercancel', (e) => {
+        if (e.pointerId === activeJoystickPointerId) resetJoystick();
+      });
+
+      // Camera Mouse Drag Orbit + Optional Pointer Lock on Right-Click
+      renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        sfx.ensureContext();
+        state.isDragging = true;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+        if (e.button === 2 && renderer.domElement.requestPointerLock) {
+          try {
+            renderer.domElement.requestPointerLock();
+          } catch (_) {
+            // Ignore pointer lock rejection
+          }
+        }
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        const sensitivity = 0.0065;
+        if (document.pointerLockElement === renderer.domElement) {
+          state.yaw -= (e.movementX || 0) * sensitivity;
+          state.pitch = Math.max(0.08, Math.min(1.15, state.pitch + (e.movementY || 0) * sensitivity));
+          return;
+        }
+        if (!state.isDragging) return;
+        const dx = e.clientX - state.lastPointerX;
+        const dy = e.clientY - state.lastPointerY;
+        state.lastPointerX = e.clientX;
+        state.lastPointerY = e.clientY;
+        state.yaw -= dx * sensitivity;
+        state.pitch = Math.max(0.08, Math.min(1.15, state.pitch + dy * sensitivity));
+      });
+
+      window.addEventListener('pointerup', () => {
+        state.isDragging = false;
+      });
+
+      // Top HUD & Modal buttons
+      levelsBtn.addEventListener('click', () => {
+        renderLevelsModal();
+        levelsModal.classList.remove('hidden');
+        levelsModal.classList.add('flex');
+      });
+
+      closeLevelsModalBtn.addEventListener('click', () => {
+        levelsModal.classList.add('hidden');
+        levelsModal.classList.remove('flex');
+      });
+
+      levelsModal.addEventListener('click', (e) => {
+        if (e.target === levelsModal) {
+          levelsModal.classList.add('hidden');
+          levelsModal.classList.remove('flex');
+        }
+      });
+
+      soundToggleBtn.addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        soundIcon.textContent = sfx.enabled ? '🔊' : '🔇';
+        if (sfx.enabled) sfx.playCoin();
+        showToast(sfx.enabled ? 'Ovoz yoqildi / Sound ON' : 'Ovoz o‘chirildi / Sound OFF');
+      });
+
+      respawnBtn.addEventListener('click', () => {
+        teleportToCheckpoint(true);
+      });
+
+      restartBtn.addEventListener('click', () => {
+        loadLevel(state.currentLevelId, { resetScore: false });
+      });
+
+      replayLevelBtn.addEventListener('click', () => {
+        loadLevel(state.currentLevelId, { resetScore: false });
+      });
+
+      nextLevelBtn.addEventListener('click', () => {
+        if (state.currentLevelId < LEVELS.length) {
+          loadLevel(state.currentLevelId + 1, { resetScore: false });
+        } else {
+          // Restart full 5-level campaign from Level 1
+          saveData.unlockedLevel = 1;
+          persistSaveData(saveData);
+          loadLevel(1, { resetScore: true });
+        }
+      });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // ==========================================
+      // 8. SIMULATION & RENDER LOOP
+      // ==========================================
+      let lastTime = performance.now();
+      const clockStart = lastTime;
+
+      function updateMovingObjects(elapsed) {
+        for (let i = 0; i < platforms.length; i++) {
+          const p = platforms[i];
+          if (p.moveAxis === 'x') {
+            const prevX = p.mesh.position.x;
+            const nextX = p.basePos.x + Math.sin(elapsed * p.moveSpeed + p.phase) * p.moveRange;
+            p.mesh.position.x = nextX;
+            p.deltaX = nextX - prevX;
+            p.minX = nextX - p.w / 2;
+            p.maxX = nextX + p.w / 2;
+          } else {
+            p.deltaX = 0;
+          }
+        }
+
+        for (let i = 0; i < movingHazards.length; i++) {
+          const h = movingHazards[i];
+          if (h.type === 'spinner') {
+            h.mesh.rotation.y = elapsed * h.speed;
+          } else if (h.type === 'sweeper') {
+            h.mesh.position.x = h.basePos.x + Math.sin(elapsed * h.speed) * h.range;
+            h.mesh.rotation.z = -Math.sin(elapsed * h.speed) * 0.4;
+          }
+        }
+
+        for (let i = 0; i < coins.length; i++) {
+          const c = coins[i];
+          if (c.collected) continue;
+          c.mesh.rotation.y = elapsed * 2.8 + c.phase;
+          c.mesh.position.y = c.baseY + Math.sin(elapsed * 3.5 + c.phase) * 0.22;
+        }
+
+        for (let i = 0; i < checkpoints.length; i++) {
+          const cp = checkpoints[i];
+          cp.beacon.rotation.y = elapsed * 2.2;
+          cp.beacon.position.y = cp.pos.y + 1.0 + Math.sin(elapsed * 3 + i) * 0.18;
+        }
+
+        outerRing.rotation.z = elapsed * 1.4;
+        innerCore.rotation.x = elapsed * 2.1;
+        innerCore.rotation.y = elapsed * 1.6;
+        portalBeacon.rotation.y = elapsed * 3;
+      }
+
+      function updatePlayer(dt, elapsed) {
+        if (state.won) {
+          player.pivot.rotation.y += dt * 3.5;
+          return;
+        }
+
+        state.elapsed += dt;
+        if (state.respawnCooldown > 0) {
+          state.respawnCooldown = Math.max(0, state.respawnCooldown - dt);
+        }
+        if (state.dashTimer > 0) {
+          state.dashTimer = Math.max(0, state.dashTimer - dt);
+        }
+
+        // Touch camera turn buttons
+        if (state.camTurn.left) state.yaw += 2.1 * dt;
+        if (state.camTurn.right) state.yaw -= 2.1 * dt;
+
+        // Movement input vector (Keyboard + Mobile Virtual Joystick)
+        let moveForward = -state.joystickVec.y;
+        let moveRight = state.joystickVec.x;
+        if (state.keys.forward) moveForward += 1;
+        if (state.keys.backward) moveForward -= 1;
+        if (state.keys.right) moveRight += 1;
+        if (state.keys.left) moveRight -= 1;
+
+        const inputLen = Math.hypot(moveForward, moveRight);
+        if (inputLen > 1) {
+          moveForward /= inputLen;
+          moveRight /= inputLen;
+        }
+
+        const forwardX = -Math.sin(state.yaw);
+        const forwardZ = -Math.cos(state.yaw);
+        const rightX = Math.cos(state.yaw);
+        const rightZ = -Math.sin(state.yaw);
+
+        const wishX = forwardX * moveForward + rightX * moveRight;
+        const wishZ = forwardZ * moveForward + rightZ * moveRight;
+
+        const moveSpeed = 8.4;
+        const accel = state.onGround ? 18 : 9;
+        state.velocity.x += (wishX * moveSpeed - state.velocity.x) * Math.min(1, accel * dt);
+        state.velocity.z += (wishZ * moveSpeed - state.velocity.z) * Math.min(1, accel * dt);
+
+        if (state.dashTimer > 0) {
+          state.velocity.x = state.dashVelX;
+          state.velocity.z = state.dashVelZ;
+        }
+
+        if (inputLen > 0.05) {
+          const targetAngle = Math.atan2(-wishX, -wishZ);
+          let diff = targetAngle - player.pivot.rotation.y;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          player.pivot.rotation.y += diff * Math.min(1, 14 * dt);
+        }
+
+        if (state.keys.jump && state.onGround) {
+          state.velocity.y = 11.4;
+          state.onGround = false;
+          sfx.playJump();
+        }
+
+        state.velocity.y -= 26.5 * dt;
+
+        const prevFeetY = player.root.position.y;
+        const nextX = player.root.position.x + state.velocity.x * dt;
+        const nextY = player.root.position.y + state.velocity.y * dt;
+        const nextZ = player.root.position.z + state.velocity.z * dt;
+
+        let landedPlatform = null;
+        const playerRadius = 0.48;
+
+        if (state.velocity.y <= 0) {
+          for (let i = 0; i < platforms.length; i++) {
+            const p = platforms[i];
+            const withinX = nextX + playerRadius > p.minX && nextX - playerRadius < p.maxX;
+            const withinZ = nextZ + playerRadius > p.minZ && nextZ - playerRadius < p.maxZ;
+            if (withinX && withinZ && prevFeetY >= p.maxY - 0.35 && nextY <= p.maxY) {
+              landedPlatform = p;
+              break;
+            }
+          }
+        }
+
+        if (landedPlatform) {
+          player.root.position.y = landedPlatform.maxY;
+          state.velocity.y = 0;
+          state.onGround = true;
+          player.root.position.x = nextX + (landedPlatform.deltaX || 0);
+          player.root.position.z = nextZ;
+        } else {
+          player.root.position.set(nextX, nextY, nextZ);
+          state.onGround = false;
+        }
+
+        // Dash pad check
+        if (state.dashTimer <= 0) {
+          for (let i = 0; i < dashPads.length; i++) {
+            const dp = dashPads[i];
+            const dx = Math.abs(player.root.position.x - dp.x);
+            const dz = Math.abs(player.root.position.z - dp.z);
+            const dy = Math.abs(player.root.position.y - (dp.y + 0.11));
+            if (dx < 1.45 && dz < 1.45 && dy < 0.85) {
+              state.dashTimer = 0.32;
+              state.dashVelX = dp.dirX * dp.boostSpeed;
+              state.dashVelZ = dp.dirZ * dp.boostSpeed;
+              state.velocity.y = Math.max(state.velocity.y, 6.2);
+              state.onGround = false;
+              sfx.playDash();
+              showToast('⚡ Dash Boost!');
+              break;
+            }
+          }
+        }
+
+        // Limb animation
+        const horizontalSpeed = Math.hypot(state.velocity.x, state.velocity.z);
+        if (!state.onGround) {
+          player.leftArmPivot.rotation.x = -0.7;
+          player.rightArmPivot.rotation.x = 0.7;
+          player.leftLegPivot.rotation.x = 0.55;
+          player.rightLegPivot.rotation.x = -0.55;
+        } else if (horizontalSpeed > 0.6) {
+          player.animPhase += dt * horizontalSpeed * 1.45;
+          const swing = Math.sin(player.animPhase) * 0.75;
+          player.leftArmPivot.rotation.x = swing;
+          player.rightArmPivot.rotation.x = -swing;
+          player.leftLegPivot.rotation.x = -swing * 0.85;
+          player.rightLegPivot.rotation.x = swing * 0.85;
+        } else {
+          const idle = Math.sin(elapsed * 2.5) * 0.05;
+          player.leftArmPivot.rotation.x = idle;
+          player.rightArmPivot.rotation.x = -idle;
+          player.leftLegPivot.rotation.x = 0;
+          player.rightLegPivot.rotation.x = 0;
+        }
+
+        // Fall respawn
+        if (player.root.position.y < -12) {
+          teleportToCheckpoint(true);
+          return;
+        }
+
+        // Hazard collision
+        if (state.respawnCooldown <= 0) {
+          const px = player.root.position.x;
+          const py = player.root.position.y + 1.1;
+          const pz = player.root.position.z;
+
+          for (let i = 0; i < movingHazards.length; i++) {
+            const h = movingHazards[i];
+            if (h.type === 'spinner') {
+              const angle = -h.mesh.rotation.y;
+              const dx = px - h.x;
+              const dz = pz - h.z;
+              const localX = dx * Math.cos(angle) - dz * Math.sin(angle);
+              const localZ = dx * Math.sin(angle) + dz * Math.cos(angle);
+              if (
+                Math.abs(localX) < h.length * 0.5 + 0.35 &&
+                Math.abs(localZ) < 0.65 &&
+                Math.abs(py - h.y) < 0.85
+              ) {
+                teleportToCheckpoint(true);
+                return;
+              }
+            } else if (h.type === 'sweeper') {
+              const hx = h.mesh.position.x;
+              const hy = h.mesh.position.y;
+              const hz = h.mesh.position.z;
+              if (
+                Math.abs(px - hx) < h.halfExtents.x + 0.42 &&
+                Math.abs(py - hy) < h.halfExtents.y + 0.9 &&
+                Math.abs(pz - hz) < h.halfExtents.z + 0.42
+              ) {
+                teleportToCheckpoint(true);
+                return;
+              }
+            }
+          }
+        }
+
+        // Coin pickup & persistent save
+        const pCenter = new THREE.Vector3(
+          player.root.position.x,
+          player.root.position.y + 1.2,
+          player.root.position.z
+        );
+        for (let i = 0; i < coins.length; i++) {
+          const c = coins[i];
+          if (c.collected) continue;
+          if (pCenter.distanceTo(c.mesh.position) < 1.35) {
+            c.collected = true;
+            c.mesh.visible = false;
+            state.coins += 1;
+            state.score += 50;
+            saveData.coins = state.coins;
+            persistSaveData(saveData);
+            sfx.playCoin();
+            updateHUD();
+            showToast('+1 Coin (+50 Score)');
+          }
+        }
+
+        // Automatic Checkpoint progression
+        for (let i = 0; i < checkpoints.length; i++) {
+          const cp = checkpoints[i];
+          if (cp.reached) continue;
+          const distXZ = Math.hypot(
+            player.root.position.x - cp.pos.x,
+            player.root.position.z - cp.pos.z
+          );
+          if (distXZ < 1.9 && Math.abs(player.root.position.y - cp.pos.y) < 2.2) {
+            cp.reached = true;
+            state.activeCheckpointIndex = cp.index;
+            state.score += 100;
+            cp.pad.material.color.setHex(0x10b981);
+            cp.beacon.material.color.setHex(0x34d399);
+            cp.beacon.material.emissive.setHex(0x059669);
+            sfx.playCheckpoint();
+            updateHUD();
+            showToast(`Checkpoint ${cp.index + 1}/${checkpoints.length} (+100 Score)`);
+          }
+        }
+
+        // Finish Portal & Level Completion
+        const portalDist = Math.hypot(
+          player.root.position.x - portalGroup.position.x,
+          player.root.position.z - portalGroup.position.z
+        );
+        const portalBaseY = portalGroup.position.y - 2.6;
+        if (portalDist < 2.6 && Math.abs(player.root.position.y - portalBaseY) < 4.0) {
+          state.won = true;
+          const levelBonusCoins = 10;
+          state.coins += levelBonusCoins;
+          state.score += 500;
+          saveData.coins = state.coins;
+
+          if (!saveData.completedLevels.includes(state.currentLevelId)) {
+            saveData.completedLevels.push(state.currentLevelId);
+          }
+          if (state.currentLevelId < LEVELS.length) {
+            saveData.unlockedLevel = Math.max(
+              saveData.unlockedLevel,
+              state.currentLevelId + 1
+            );
+          }
+          persistSaveData(saveData);
+          updateHUD();
+          sfx.playWin();
+
+          const isFinalLevel = state.currentLevelId >= LEVELS.length;
+          winLevelTag.textContent = `LEVEL ${state.currentLevelId} / ${LEVELS.length} COMPLETED (+${levelBonusCoins} Coins)`;
+          winHeadingText.textContent = isFinalLevel
+            ? 'Barcha Darajalar Yakunlandi! / Grand Victory!'
+            : 'Daraja Yakunlandi! / Level Clear!';
+          winSubDesc.textContent = isFinalLevel
+            ? 'Siz barcha 5 ta Roblox 3D Obby darajasini zabt etdingiz! • You conquered all 5 levels!'
+            : `Keyingi daraja ochildi: ${LEVELS[state.currentLevelId].name}`;
+          nextLevelBtn.textContent = isFinalLevel
+            ? '1-Darajadan Boshlash / Play from Lvl 1'
+            : 'Keyingi Daraja / Next Level ➔';
+
+          winScoreVal.textContent = String(state.score);
+          winCoinsVal.textContent = String(state.coins);
+          winTimeVal.textContent = `${state.elapsed.toFixed(1)}s`;
+          winModal.classList.remove('hidden');
+          winModal.classList.add('flex');
+        }
+      }
+
+      function updateCamera() {
+        const targetX = player.root.position.x;
+        const targetY = player.root.position.y + 1.85;
+        const targetZ = player.root.position.z;
+
+        const horizDist = Math.cos(state.pitch) * state.camDist;
+        const camX = targetX + Math.sin(state.yaw) * horizDist;
+        const camY = targetY + Math.sin(state.pitch) * state.camDist;
+        const camZ = targetZ + Math.cos(state.yaw) * horizDist;
+
+        camera.position.lerp(new THREE.Vector3(camX, camY, camZ), 0.22);
+        camera.lookAt(targetX, targetY, targetZ);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        const elapsed = (now - clockStart) / 1000;
+
+        for (let i = 0; i < skyDecorGroup.children.length; i++) {
+          const b = skyDecorGroup.children[i];
+          b.rotation.y += dt * 0.25;
+          b.position.y += Math.sin(elapsed * 1.2 + i) * 0.004;
+        }
+
+        updateMovingObjects(elapsed);
+        updatePlayer(dt, elapsed);
+        updateCamera();
+
+        renderer.render(scene, camera);
+      }
+
+      // Start at saved unlocked level and run animation loop
+      loadLevel(state.currentLevelId, { resetScore: true, silent: true });
+      requestAnimationFrame(animate);
+    })();
+  </script>
+</body>
+</html>
